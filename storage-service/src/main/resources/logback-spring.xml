@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<configuration>
+    <springProperty scope="context" name="APP_NAME" source="spring.application.name" defaultValue="storage-service"/>
+    <springProperty scope="context" name="ES_URL" source="logging.elasticsearch.url" defaultValue="http://localhost:9200"/>
+
+    <appender name="CONSOLE_JSON" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder class="net.logstash.logback.encoder.LogstashEncoder">
+            <customFields>{"service":"${APP_NAME}"}</customFields>
+            <includeMdcKeyName>traceId</includeMdcKeyName>
+        </encoder>
+    </appender>
+
+    <appender name="ELASTICSEARCH_BULK" class="com.microservice.storage_service.util.ElasticsearchBulkAppender">
+        <elasticsearchUrl>${ES_URL}</elasticsearchUrl>
+        <indexPrefix>${APP_NAME}-logs</indexPrefix>
+        <serviceName>${APP_NAME}</serviceName>
+        <batchSize>20</batchSize>
+        <flushIntervalMs>1000</flushIntervalMs>
+        <includeMdcKeyName>traceId</includeMdcKeyName>
+    </appender>
+
+    <appender name="ASYNC_ELASTICSEARCH" class="ch.qos.logback.classic.AsyncAppender">
+        <queueSize>1024</queueSize>
+        <discardingThreshold>0</discardingThreshold>
+        <neverBlock>true</neverBlock>
+        <appender-ref ref="ELASTICSEARCH_BULK"/>
+    </appender>
+
+    <root level="INFO">
+        <appender-ref ref="CONSOLE_JSON"/>
+        <appender-ref ref="ASYNC_ELASTICSEARCH"/>
+    </root>
+
+    <logger name="com.microservice.storage_service" level="DEBUG"/>
+</configuration>

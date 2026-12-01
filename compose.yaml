@@ -41,7 +41,7 @@ services:
     volumes:
       - ./init-scripts/storage-db:/docker-entrypoint-initdb.d
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB_SONG}"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB_STORAGE}"]
       interval: 5s
       timeout: 5s
       retries: 5   
@@ -70,6 +70,7 @@ services:
       - "8761:8761"
     environment:
       - EUREKA_SERVICE_URL=${EUREKA_SERVICE_URL}
+      - ELASTICSEARCH_URL=${ELASTICSEARCH_URL}
     healthcheck:
       test: ["CMD-SHELL", "curl -f http://localhost:8761/actuator/health/readiness | grep -q '\"status\":\"UP\"'; echo $?"]
       interval: 15s
@@ -83,6 +84,8 @@ services:
       - "8080:8080"
     environment:
       - EUREKA_SERVICE_URL=${EUREKA_SERVICE_URL}
+      - KIBANA_SERVICE_URL=${KIBANA_SERVICE_URL}
+      - ELASTICSEARCH_URL=${ELASTICSEARCH_URL}
     healthcheck:
       test: ["CMD-SHELL", "curl -f http://localhost:8080/actuator/health/readiness | grep -q '\"status\":\"UP\"'; echo $?"]
       interval: 15s
@@ -100,6 +103,7 @@ services:
       - AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID}
       - AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY}
       - KAFKA_SERVICE_URL=${KAFKA_SERVICE_URL}
+      - ELASTICSEARCH_URL=${ELASTICSEARCH_URL}
     ports:
       - "8081:8081"
     healthcheck:
@@ -118,6 +122,8 @@ services:
         condition: service_healthy
       storage-service:
         condition: service_healthy
+      elasticsearch:
+        condition: service_healthy
   song-service:
     build:
       context: ./song-service
@@ -129,6 +135,7 @@ services:
       - SPRING_DATASOURCE_URL=${SONG_SERVICE_DATASOURCE_URL}
       - RESOURCE_SERVICE_URL=${RESOURCE_SERVICE_URL}
       - EUREKA_SERVICE_URL=${EUREKA_SERVICE_URL}
+      - ELASTICSEARCH_URL=${ELASTICSEARCH_URL}
     ports:
       - "8082-8083:8082"
     healthcheck:
@@ -139,6 +146,8 @@ services:
     depends_on:
       song-db:
         condition: service_healthy
+      elasticsearch:
+        condition: service_healthy
   processore-service:
     build:
       context: ./resource-processore
@@ -148,6 +157,7 @@ services:
       - RESOURCE_SERVICE_URL=${RESOURCE_SERVICE_URL}
       - EUREKA_SERVICE_URL=${EUREKA_SERVICE_URL}
       - KAFKA_SERVICE_URL=${KAFKA_SERVICE_URL}
+      - ELASTICSEARCH_URL=${ELASTICSEARCH_URL}
     ports:
       - "8085:8085"
     healthcheck:
@@ -157,6 +167,8 @@ services:
       retries: 3
     depends_on:
       kafka:
+        condition: service_healthy
+      elasticsearch:
         condition: service_healthy
   storage-service:
     build:
@@ -172,6 +184,7 @@ services:
       - AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID}
       - AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY}
       - STORAGE_SERVICE_URL=${STORAGE_SERVICE_URL}
+      - ELASTICSEARCH_URL=${ELASTICSEARCH_URL}
     ports:
       - "8087:8087"
     healthcheck:
@@ -183,6 +196,8 @@ services:
       storage-db:
         condition: service_healthy
       localstack:
+        condition: service_healthy
+      elasticsearch:
         condition: service_healthy
   kafka:
     image: confluentinc/cp-kafka:7.5.0
@@ -210,16 +225,43 @@ services:
       timeout: 5s
       retries: 5
       start_period: 30s
-
-
-# For resource-service:
-# spring.datasource.url=jdbc:postgresql://localhost:5432/resource-db
-# spring.datasource.username=postgres
-# spring.datasource.password=postgres
-#
-# For song-service:
-# spring.datasource.url=jdbc:postgresql://localhost:5433/song-db
-# spring.datasource.username=postgres
-# spring.datasource.password=postgres
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.17.0
+    container_name: elasticsearch
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - ES_JAVA_OPTS=-Xms512m -Xmx512m
+    ports:
+      - "9200:9200"
+    volumes:
+      - "/usr/share/elasticsearch/data"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:9200/_cluster/health | grep -qE '\"status\":\"(green|yellow)\"'"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+  kibana:
+      image: docker.elastic.co/kibana/kibana:8.17.0
+      container_name: kibana
+      ports:
+        - "5601:5601"
+      environment:
+        - ELASTICSEARCH_HOSTS=http://elasticsearch:9200
+        - XPACK_SECURITY_ENABLED=false
+        - SERVER_BASEPATH=/kibana
+        - SERVER_REWRITEBASEPATH=true
+      volumes:
+            - ./kibana/dashboard.ndjson:/config/dashboard.ndjson:ro
+      healthcheck:
+        test: ["CMD-SHELL", "curl -sf http://localhost:5601/api/status | grep -q 'available' || exit 1"]
+        interval: 15s
+        timeout: 10s
+        retries: 5
+        start_period: 40s
+      depends_on:
+        elasticsearch:
+          condition: service_healthy
 
 
