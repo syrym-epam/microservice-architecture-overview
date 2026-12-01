@@ -26,3 +26,22 @@ aws:
   access_id: "${AWS_ACCESS_KEY_ID:test}"
   access_key: "${AWS_SECRET_ACCESS_KEY:test}"
   localstack-endpoint: "${LOCALSTACK_ENDPOINT:http://localhost:4566}"
+logging:
+  elasticsearch:
+    url: "${ELASTICSEARCH_URL:http://localhost:9200}"
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  metrics:
+    tags:
+      application: ${spring.application.name}
+  elastic:
+      metrics:
+        export:
+          enabled: true
+          host: ${logging.elasticsearch.url}
+          index: ${spring.application.name}-metrics
+          step: 15s
+          auto-create-index: true

@@ -23,13 +23,26 @@ eureka:
     lease-renewal-interval-in-seconds: 5
 resource-service:
   url: "${RESOURCE_SERVICE_URL:http://localhost:8081}"
-
+logging:
+  elasticsearch:
+    url: "${ELASTICSEARCH_URL:http://localhost:9200}"
 management:
   endpoints:
     web:
       exposure:
-        include: health
+        include: health,info,metrics
   endpoint:
     health:
       probes:
         enabled: true
+  metrics:
+    tags:
+      application: ${spring.application.name}
+  elastic:
+      metrics:
+        export:
+          enabled: true
+          host: ${logging.elasticsearch.url}
+          index: ${spring.application.name}-metrics
+          step: 15s
+          auto-create-index: true

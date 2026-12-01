@@ -13,3 +13,21 @@ logging:
   level:
     com.netflix.eureka: OFF
     com.netflix.discovery: OFF
+  elasticsearch:
+    url: "${ELASTICSEARCH_URL:http://localhost:9200}"
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  metrics:
+    tags:
+      application: ${spring.application.name}
+  elastic:
+      metrics:
+        export:
+          enabled: true
+          host: ${logging.elasticsearch.url}
+          index: ${spring.application.name}-metrics
+          step: 15s
+          auto-create-index: true

@@ -1,5 +1,8 @@
 package com.microservice.song_service.controllers;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -25,46 +28,62 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestParam;
 
-
-@Validated 
-@RestController 
+@Validated
+@RestController
 @RequestMapping("/songs")
 public class ControllerSong {
 
-    private ServiceSong serviceSong;
+    private static final Logger log = LoggerFactory.getLogger(ControllerSong.class);
+
+    private final ServiceSong serviceSong;
 
     public ControllerSong(ServiceSong serviceSong) {
         this.serviceSong = serviceSong;
     }
-    
+
     @PostMapping()
     public ResponseEntity<ResultIdDTO> createSong(@Valid @RequestBody EntitySongDTO entitySongDto) {
-
-        Long id = serviceSong.saveSong(entitySongDto);
-        
-        return ResponseEntity.status(HttpStatus.OK).body(new ResultIdDTO(id));
+        MDC.put("songId", String.valueOf(entitySongDto.getId()));
+        try {
+            log.info("Received POST /songs request for title='{}', artist='{}'", entitySongDto.getName(), entitySongDto.getArtist());
+            Long id = serviceSong.saveSong(entitySongDto);
+            log.info("Successfully created song metadata with id={}", id);
+            return ResponseEntity.status(HttpStatus.OK).body(new ResultIdDTO(id));
+        } finally {
+            MDC.remove("songId");
+        }
     }
 
     @GetMapping("/{id}")
     public ResponseEntity<EntitySongDTO> getSongById(
             @Positive(message = "Invalid value '%s' for ID. Must be a positive integer") @PathVariable Long id) {
-        EntitySongDTO entitySongDTO = serviceSong.getSongById(id);
-
-        return ResponseEntity.status(HttpStatus.OK).body(entitySongDTO);
+        MDC.put("songId", String.valueOf(id));
+        try {
+            log.debug("Received GET /songs/{}", id);
+            EntitySongDTO entitySongDTO = serviceSong.getSongById(id);
+            return ResponseEntity.status(HttpStatus.OK).body(entitySongDTO);
+        } finally {
+            MDC.remove("songId");
+        }
     }
 
     @DeleteMapping()
     public ResponseEntity<ResultIdsDTO> deleteAllSongById(
-            @RequestParam("id") 
+            @RequestParam("id")
             @Size(max = 200, message = "CSV string is too long: received %s characters, maximum allowed is 200")
             @Pattern(
-                regexp = "^[1-9]\\d*(,[1-9]\\d*)*$", 
+                regexp = "^[1-9]\\d*(,[1-9]\\d*)*$",
                 message = "Invalid ID format: '%s'. Only positive integers are allowed"
             )
             String Ids) {
-
-        List<Long> existingIds = serviceSong.deleteAllSongById(Ids);
-
-        return ResponseEntity.status(HttpStatus.OK).body(new ResultIdsDTO(existingIds));
+        MDC.put("songIds", Ids);
+        try {
+            log.info("Received DELETE /songs?id={}", Ids);
+            List<Long> existingIds = serviceSong.deleteAllSongById(Ids);
+            log.info("Deleted {} song records: {}", existingIds.size(), existingIds);
+            return ResponseEntity.status(HttpStatus.OK).body(new ResultIdsDTO(existingIds));
+        } finally {
+            MDC.remove("songIds");
+        }
     }
 }
