@@ -11,6 +11,6 @@ class ServiceResourceUnitTest {
 
     @BeforeEach
     void setUp() {
-        serviceResource = new ServiceResource(null, null, null, null, null);
+        serviceResource = new ServiceResource(null, null, null, null, null, null);
     }
 }

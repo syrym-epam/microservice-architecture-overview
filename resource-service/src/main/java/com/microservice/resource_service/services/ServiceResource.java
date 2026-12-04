@@ -9,6 +9,7 @@ import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.cloud.client.discovery.DiscoveryClient;
 import org.springframework.stereotype.Service;
 import org.springframework.util.MimeType;
@@ -24,7 +25,6 @@ import com.microservice.resource_service.exceptions.DataReadErrorException;
 import com.microservice.resource_service.exceptions.RestTemplateErrorException;
 import com.microservice.resource_service.exceptions.S3AWSExceptions;
 import com.microservice.resource_service.repositories.RepositoryResource;
-import com.microservice.resource_service.util.TraceIdHttpInterceptor;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.transaction.Transactional;
@@ -61,10 +61,9 @@ public class ServiceResource {
         S3Client s3Client,
         KafkaProducerService kafkaProducerService,
         StorageClientService storageClientService,
-        TraceIdHttpInterceptor traceIdHttpInterceptor) {
+        @Qualifier("oauthRestTemplate") RestTemplate oauthRestTemplate) {
         this.repositoryResource = repositoryResource;
-        this.restTemplate = new RestTemplate();
-        this.restTemplate.setInterceptors(List.of(traceIdHttpInterceptor));
+        this.restTemplate = oauthRestTemplate;
         this.discoveryClient = discoveryClient;
         this.s3Client = s3Client;
         this.kafkaProducerService = kafkaProducerService;

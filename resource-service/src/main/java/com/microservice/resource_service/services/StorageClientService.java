@@ -4,6 +4,7 @@ import java.util.List;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.cloud.client.discovery.DiscoveryClient;
 import org.springframework.core.ParameterizedTypeReference;
@@ -14,7 +15,6 @@ import org.springframework.web.client.RestTemplate;
 import com.microservice.resource_service.dto.StorageEntityDTO;
 import com.microservice.resource_service.entities.StorageType;
 import com.microservice.resource_service.exceptions.DataNotFoundException;
-import com.microservice.resource_service.util.TraceIdHttpInterceptor;
 
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
 
@@ -31,9 +31,8 @@ public class StorageClientService {
 
     public StorageClientService(
             DiscoveryClient discoveryClient,
-            TraceIdHttpInterceptor traceIdHttpInterceptor) {
-        this.restTemplate = new RestTemplate();
-        this.restTemplate.setInterceptors(List.of(traceIdHttpInterceptor));
+            @Qualifier("oauthRestTemplate") RestTemplate oauthRestTemplate) {
+        this.restTemplate = oauthRestTemplate;
         this.discoveryClient = discoveryClient;
     }
 

@@ -9,7 +9,7 @@ class ServiceResourceProcessorTest {
 
     @Test
     void testCalcDurationMP3_ValidSeconds() {
-        ServiceResourceProcessor processor = new ServiceResourceProcessor(null);
+        ServiceResourceProcessor processor = new ServiceResourceProcessor(null, null,null, null, null );
         Optional<String> duration = processor.calcDurationMP3("125.7");
         
         assertThat(duration).isPresent();
@@ -18,7 +18,7 @@ class ServiceResourceProcessorTest {
 
     @Test
     void testCalcDurationMP3_NullValue() {
-        ServiceResourceProcessor processor = new ServiceResourceProcessor(null);
+        ServiceResourceProcessor processor = new ServiceResourceProcessor(null, null,null, null, null );
         Optional<String> duration = processor.calcDurationMP3(null);
         
         assertThat(duration).isEmpty();

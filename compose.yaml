@@ -104,6 +104,8 @@ services:
       - AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY}
       - KAFKA_SERVICE_URL=${KAFKA_SERVICE_URL}
       - ELASTICSEARCH_URL=${ELASTICSEARCH_URL}
+      - OAUTH2_ISSUER_URI=${OAUTH2_ISSUER_URI}
+      - OAUTH2_ISSUER_URI_TOKEN=${OAUTH2_ISSUER_URI_TOKEN}
     ports:
       - "8081:8081"
     healthcheck:
@@ -124,6 +126,8 @@ services:
         condition: service_healthy
       elasticsearch:
         condition: service_healthy
+      keycloak:
+        condition: service_started
   song-service:
     build:
       context: ./song-service
@@ -136,6 +140,7 @@ services:
       - RESOURCE_SERVICE_URL=${RESOURCE_SERVICE_URL}
       - EUREKA_SERVICE_URL=${EUREKA_SERVICE_URL}
       - ELASTICSEARCH_URL=${ELASTICSEARCH_URL}
+      - OAUTH2_ISSUER_URI=${OAUTH2_ISSUER_URI}
     ports:
       - "8082-8083:8082"
     healthcheck:
@@ -148,6 +153,8 @@ services:
         condition: service_healthy
       elasticsearch:
         condition: service_healthy
+      keycloak:
+        condition: service_started
   processore-service:
     build:
       context: ./resource-processore
@@ -158,6 +165,8 @@ services:
       - EUREKA_SERVICE_URL=${EUREKA_SERVICE_URL}
       - KAFKA_SERVICE_URL=${KAFKA_SERVICE_URL}
       - ELASTICSEARCH_URL=${ELASTICSEARCH_URL}
+      - OAUTH2_ISSUER_URI=${OAUTH2_ISSUER_URI}
+      - OAUTH2_ISSUER_URI_TOKEN=${OAUTH2_ISSUER_URI_TOKEN}
     ports:
       - "8085:8085"
     healthcheck:
@@ -170,6 +179,8 @@ services:
         condition: service_healthy
       elasticsearch:
         condition: service_healthy
+      keycloak:
+        condition: service_started
   storage-service:
     build:
       context: ./storage-service
@@ -185,10 +196,11 @@ services:
       - AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY}
       - STORAGE_SERVICE_URL=${STORAGE_SERVICE_URL}
       - ELASTICSEARCH_URL=${ELASTICSEARCH_URL}
+      - OAUTH2_ISSUER_URI=${OAUTH2_ISSUER_URI}
     ports:
       - "8087:8087"
     healthcheck:
-      test: ["CMD-SHELL", "curl -f http://localhost:8085/actuator/health/readiness | grep -q '\"status\":\"UP\"'; echo $?"]
+      test: ["CMD-SHELL", "curl -f http://localhost:8087/actuator/health/readiness | grep -q '\"status\":\"UP\"'; echo $?"]
       interval: 15s
       timeout: 5s
       retries: 3
@@ -199,6 +211,9 @@ services:
         condition: service_healthy
       elasticsearch:
         condition: service_healthy
+      keycloak:
+        # condition: service_started
+        condition: service_started
   kafka:
     image: confluentinc/cp-kafka:7.5.0
     container_name: kafka
@@ -263,5 +278,20 @@ services:
       depends_on:
         elasticsearch:
           condition: service_healthy
-
-
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0
+    command: start-dev --import-realm
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+    ports:
+      - "8180:8080"
+      - "9000:9000"
+    volumes:
+      - ./keycloak/realm-microservices.json:/opt/keycloak/data/import/realm-microservices.json:ro
+    healthcheck:
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'HEAD /health/ready HTTP/1.1\\r\\nHost: localhost:9000\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q 'HTTP/1.1 200 OK' <&3"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
