@@ -2,6 +2,7 @@ package com.microservice.resource_processore.services;
 
 import java.io.ByteArrayInputStream;
 import java.lang.reflect.Field;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Optional;
@@ -16,36 +17,47 @@ import org.apache.tika.sax.BodyContentHandler;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.cloud.client.ServiceInstance;
 import org.springframework.cloud.client.discovery.DiscoveryClient;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestTemplate;
+import org.springframework.web.util.UriComponentsBuilder;
 
 import com.microservice.resource_processore.dto.EntitySongDTO;
 import com.microservice.resource_processore.exceptions.MetaDataFieldResourceNotFoundException;
 import com.microservice.resource_processore.exceptions.RestTemplateErrorException;
 import com.microservice.resource_processore.util.MessageTraceHelper;
 import com.microservice.resource_processore.util.TraceContext;
-import com.microservice.resource_processore.util.TraceIdHttpInterceptor;
 
 @Service
 public class ServiceResourceProcessor {
 
     private static final Logger log = LoggerFactory.getLogger(ServiceResourceProcessor.class);
     private static final String MDC_RESOURCE_ID_KEY = "resourceId";
+    private static final String RESOURCE_SERVICE_ID = "RESOURCE-SERVICE";
+    private static final String SONG_SERVICE_ID = "SONG-SERVICE";
 
     private final RestTemplate restTemplate;
     private final DiscoveryClient discoveryClient;
     private final KafkaProducerService kafkaProducerService;
+    private final String resourceServiceUrl;
+    private final String songServiceUrl;
 
     ServiceResourceProcessor(
             DiscoveryClient discoveryClient,
             KafkaProducerService kafkaProducerService,
-            TraceIdHttpInterceptor traceIdHttpInterceptor) {
-        this.restTemplate = new RestTemplate();
-        this.restTemplate.setInterceptors(List.of(traceIdHttpInterceptor));
+            @Qualifier("oauthRestTemplate") RestTemplate oauthRestTemplate,
+            @Value("${resource-service.url:http://localhost:8081}") String resourceServiceUrl,
+            @Value("${song-service.url:http://localhost:8082}") String songServiceUrl) {
+        this.restTemplate = oauthRestTemplate;
         this.discoveryClient = discoveryClient;
         this.kafkaProducerService = kafkaProducerService;
+        this.resourceServiceUrl = resourceServiceUrl;
+        this.songServiceUrl = songServiceUrl;
     }
 
     @KafkaListener(topics = "mp3", groupId = "microservice")
@@ -180,19 +192,28 @@ public class ServiceResourceProcessor {
         EntitySongDTO entitySongDTO = applyMetadatatoEntity(data);
         entitySongDTO.setId(ID);
 
-        String songServiceUrl = discoveryClient.getInstances("SONG-SERVICE").getFirst().getUri() + "/songs";
-        log.info("Posting song metadata for id={} to {}", ID, songServiceUrl);
+        String baseUri = resolveServiceBaseUri(SONG_SERVICE_ID, songServiceUrl);
+        String targetUrl = UriComponentsBuilder.fromUriString(baseUri)
+                .path("/songs")
+                .toUriString();
+
+        log.info("Posting song metadata for id={} to {}", ID, targetUrl);
         try {
-            restTemplate.postForObject(songServiceUrl, entitySongDTO, EntitySongDTO.class);
+            restTemplate.postForObject(targetUrl, entitySongDTO, EntitySongDTO.class);
             log.info("Saved song metadata for id={} in SONG-SERVICE", ID);
         } catch (Exception e) {
-            log.error("Error saving song metadata for id={} to {}", ID, songServiceUrl, e);
+            log.error("Error saving song metadata for id={} to {}", ID, targetUrl, e);
             throw new RestTemplateErrorException(e.getMessage());
         }
     }
 
     public void pullMP3FileByIdFromResourceService(Long ID) {
-        String resourceUrl = discoveryClient.getInstances("RESOURCE-SERVICE").getFirst().getUri() + "/resources/" + ID;
+        String baseUri = resolveServiceBaseUri(RESOURCE_SERVICE_ID, resourceServiceUrl);
+        String resourceUrl = UriComponentsBuilder.fromUriString(baseUri)
+                .path("/resources/{id}")
+                .buildAndExpand(ID)
+                .toUriString();
+
         log.info("Fetching MP3 resource id={} from {}", ID, resourceUrl);
         try {
             byte[] file = restTemplate.getForObject(resourceUrl, byte[].class);
@@ -203,5 +224,26 @@ public class ServiceResourceProcessor {
             log.error("Error fetching MP3 resource id={} from {}", ID, resourceUrl, e);
             throw new RestTemplateErrorException(e.getMessage());
         }
+    }
+
+    private String resolveServiceBaseUri(String serviceId, String fallbackUrl) {
+        List<ServiceInstance> instances = discoveryClient.getInstances(serviceId);
+        if (instances != null && !instances.isEmpty()) {
+            URI uri = instances.get(0).getUri();
+            if (uri != null) {
+                return trimTrailingSlash(uri.toString());
+            }
+        }
+
+        if (StringUtils.hasText(fallbackUrl)) {
+            log.warn("No instances found for serviceId={}; falling back to configured url={}", serviceId, fallbackUrl);
+            return trimTrailingSlash(fallbackUrl);
+        }
+
+        throw new IllegalStateException("No available instances or fallback URL for service " + serviceId);
+    }
+
+    private String trimTrailingSlash(String uri) {
+        return uri.endsWith("/") ? uri.substring(0, uri.length() - 1) : uri;
     }
 }

@@ -10,6 +10,20 @@ spring:
       auto-offset-reset: earliest
       key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
       value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+  security:
+    oauth2:
+      # resourceserver:
+      #   jwt:
+      #     jwk-set-uri: ${OAUTH2_ISSUER_URI:http://keycloak:8080/realms/microservices-realm/protocol/openid-connect/certs}
+      client:
+        registration:
+          keycloak:
+            client-id: microservices-client
+            client-secret: microservices-secret
+            authorization-grant-type: client_credentials
+        provider:
+          keycloak:
+            token-uri: ${OAUTH2_ISSUER_URI_TOKEN:http://keycloak:8080/realms/microservices-realm/protocol/openid-connect/token}
 eureka:
   client:
     service-url: 
