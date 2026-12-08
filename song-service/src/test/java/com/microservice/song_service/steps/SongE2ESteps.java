@@ -10,11 +10,13 @@ import io.cucumber.java.en.When;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
 import java.util.List;
 
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -26,6 +28,8 @@ public class SongE2ESteps {
     @Autowired
     private RepositorySong repositorySong;
 
+    private static final SimpleGrantedAuthority ROLE_ADMIN = new SimpleGrantedAuthority("ROLE_ADMIN");
+
     private ResultActions resultActions;
 
     @Before
@@ -36,6 +40,7 @@ public class SongE2ESteps {
     @When("I send a POST request to {string} with the JSON payload:")
     public void i_send_a_post_request_with_payload(String url, String jsonPayload) throws Exception {
         resultActions = mockMvc.perform(post(url)
+                .with(jwt().authorities(ROLE_ADMIN))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(jsonPayload));
     }
@@ -52,7 +57,7 @@ public class SongE2ESteps {
 
     @When("I send a GET request to {string}")
     public void i_send_a_get_request_to(String url) throws Exception {
-        resultActions = mockMvc.perform(get(url));
+        resultActions = mockMvc.perform(get(url).with(jwt().authorities(ROLE_ADMIN)));
     }
 
     @Then("the response body should contain song name {string} and artist {string}")
@@ -83,7 +88,7 @@ public class SongE2ESteps {
 
     @When("I send a DELETE request to {string}")
     public void i_send_a_delete_request_to(String url) throws Exception {
-        resultActions = mockMvc.perform(delete(url));
+        resultActions = mockMvc.perform(delete(url).with(jwt().authorities(ROLE_ADMIN)));
     }
 
     @Then("the response body should contain ResultIdsDTO with existing IDs [{long}, {long}]")
