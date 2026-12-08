@@ -270,7 +270,7 @@ services:
       volumes:
             - ./kibana/dashboard.ndjson:/config/dashboard.ndjson:ro
       healthcheck:
-        test: ["CMD-SHELL", "curl -sf http://localhost:5601/api/status | grep -q 'available' || exit 1"]
+        test: ["CMD-SHELL", "curl -sf http://localhost:5601/kibana/api/status | grep -q 'available' || exit 1"]
         interval: 15s
         timeout: 10s
         retries: 5
@@ -284,6 +284,7 @@ services:
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
       KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      KC_HEALTH_ENABLED: "true"
     ports:
       - "8180:8080"
       - "9000:9000"

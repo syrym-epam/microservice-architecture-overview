@@ -8,15 +8,20 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.microservice.storage_service.configs.SecurityConfig;
 import com.microservice.storage_service.dto.StorageRequestDTO;
 import com.microservice.storage_service.entities.StorageEntity;
 import com.microservice.storage_service.entities.StorageType;
@@ -25,6 +30,7 @@ import com.microservice.storage_service.services.StorageService;
 import tools.jackson.databind.ObjectMapper;
 
 @WebMvcTest(StorageController.class)
+@Import(SecurityConfig.class)
 class StorageControllerTest {
 
     @Autowired
@@ -36,12 +42,19 @@ class StorageControllerTest {
     @MockitoBean
     private StorageService storageService;
 
+    @MockitoBean
+    private JwtDecoder jwtDecoder;
+
+    private static final SimpleGrantedAuthority ROLE_USER = new SimpleGrantedAuthority("ROLE_USER");
+    private static final SimpleGrantedAuthority ROLE_ADMIN = new SimpleGrantedAuthority("ROLE_ADMIN");
+
     @Test
     void createStorage_success() throws Exception {
         StorageRequestDTO requestDTO = new StorageRequestDTO(StorageType.STAGING, "my-bucket", "files/");
         when(storageService.createStorage(any(StorageRequestDTO.class))).thenReturn(1L);
 
         mockMvc.perform(post("/storages")
+                        .with(jwt().authorities(ROLE_ADMIN))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(requestDTO)))
                 .andExpect(status().isOk())
@@ -54,6 +67,7 @@ class StorageControllerTest {
         StorageRequestDTO requestDTO = new StorageRequestDTO(StorageType.STAGING, "", "");
 
         mockMvc.perform(post("/storages")
+                        .with(jwt().authorities(ROLE_ADMIN))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(requestDTO)))
                 .andExpect(status().isBadRequest());
@@ -69,7 +83,7 @@ class StorageControllerTest {
 
         when(storageService.getAllStorages()).thenReturn(List.of(entity));
 
-        mockMvc.perform(get("/storages"))
+        mockMvc.perform(get("/storages").with(jwt().authorities(ROLE_USER)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].id").value(1))
                 .andExpect(jsonPath("$[0].bucket").value("bucket"));
@@ -80,6 +94,7 @@ class StorageControllerTest {
         when(storageService.deleteStorages(anyString())).thenReturn(List.of(1L, 2L));
 
         mockMvc.perform(delete("/storages")
+                        .with(jwt().authorities(ROLE_ADMIN))
                         .param("id", "1,2"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.ids[0]").value(1))
@@ -89,6 +104,7 @@ class StorageControllerTest {
     @Test
     void deleteStorages_invalidFormatPattern() throws Exception {
         mockMvc.perform(delete("/storages")
+                        .with(jwt().authorities(ROLE_ADMIN))
                         .param("id", "abc"))
                 .andExpect(status().isBadRequest());
     }
